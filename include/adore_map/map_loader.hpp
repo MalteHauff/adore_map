@@ -63,7 +63,7 @@ private:
                                                             double s_start, double s_end );
 
   static void make_lane( const BorderWithOffset& inner_border, const BorderWithOffset& outer_border, Road& road, Map& map,
-                         const std::unordered_map<int, std::shared_ptr<r2s::BorderDataR2SL>>& id_to_border );
+                         const std::unordered_map<int, std::shared_ptr<r2s::BorderDataR2SL>>& id_to_border, int refline_id, size_t segment_idx  );
 
   static double compute_lateral_offset( const Border& reference_line, const MapPoint& target_point );
 

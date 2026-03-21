@@ -53,6 +53,17 @@ public:
 
   double get_lane_speed_limit( size_t lane_id ) const;
 
+  //passenger requests
+  bool is_motorway_lane(size_t lane_id) const;
+  bool is_branch_lane(size_t lane_id) const;
+  std::vector<size_t> get_parallel_lanes(size_t lane_id) const;
+  std::vector<size_t> get_right_parallel_lanes(size_t lane_id) const;
+  std::vector<size_t> get_nearby_lane_ids(const MapPoint& p, double radius) const;
+  bool is_parking_lane(size_t lane_id) const;
+  bool is_shoulder_lane(size_t lane_id) const;
+  bool is_low_speed_lane(size_t lane_id) const;
+  LaneType type_of_lane(size_t lane_id)const;
+
   template<typename CenterPoint>
   Map
   get_submap( const CenterPoint& center, double width, double height ) const

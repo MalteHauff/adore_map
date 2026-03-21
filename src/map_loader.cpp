@@ -12,6 +12,30 @@
  ********************************************************************************/
 
 #include "adore_map/map_loader.hpp"
+#include <cstdint>
+
+namespace
+{
+uint64_t fnv1a_mix( uint64_t h, uint64_t v )
+{
+  constexpr uint64_t prime = 1099511628211ull;
+  h ^= v;
+  h *= prime;
+  return h;
+}
+
+size_t make_deterministic_lane_id_r2s( int refline_id, int left_boundary_id, int right_boundary_id, size_t segment_idx )
+{
+  uint64_t h = 14695981039346656037ull;
+
+  h = fnv1a_mix( h, static_cast<uint64_t>( refline_id ) );
+  h = fnv1a_mix( h, static_cast<uint64_t>( left_boundary_id ) );
+  h = fnv1a_mix( h, static_cast<uint64_t>( right_boundary_id ) );
+  h = fnv1a_mix( h, static_cast<uint64_t>( segment_idx ) );
+
+  return static_cast<size_t>( h );
+}
+}
 
 namespace adore
 {
@@ -76,8 +100,9 @@ MapLoader::create_from_r2s( Map& map, const std::vector<r2s::BorderDataR2SR>& st
 
   for( const auto& boundary : lane_boundaries )
   {
-    if( boundary.linetype != "driving" )
-      continue;
+    // if( boundary.linetype != "driving" && boundary.linetype != "parking" )
+    //   continue;
+    //std::cout<< "line type " << boundary.linetype << std::endl;
     auto boundary_pointer = std::make_shared<r2s::BorderDataR2SL>( boundary );
     refline_to_border[boundary.parent_id].push_back( boundary_pointer );
     id_to_border[boundary.id] = boundary_pointer;
@@ -94,12 +119,22 @@ MapLoader::create_from_r2s( Map& map, const std::vector<r2s::BorderDataR2SR>& st
     if( s_positions.size() < 2 )
       continue;
     // Create lanes in each interval
-    for( auto s_iter = s_positions.begin(); s_iter != s_positions.end() - 1; ++s_iter )
+    // for( auto s_iter = s_positions.begin(); s_iter != s_positions.end() - 1; ++s_iter )
+    // {
+    //   std::vector<BorderWithOffset> clipped_borders = get_clipped_borders( relevant_borders, reference_line, *s_iter, *( s_iter + 1 ) );
+    //   for( size_t i = 1; i < clipped_borders.size(); ++i )
+    //   {
+    //     make_lane( clipped_borders[i - 1], clipped_borders[i], road, map, id_to_border );
+    //   }
+    // }
+    for( size_t seg_idx = 0; seg_idx + 1 < s_positions.size(); ++seg_idx )
     {
-      std::vector<BorderWithOffset> clipped_borders = get_clipped_borders( relevant_borders, reference_line, *s_iter, *( s_iter + 1 ) );
+      std::vector<BorderWithOffset> clipped_borders =
+          get_clipped_borders( relevant_borders, reference_line, s_positions[seg_idx], s_positions[seg_idx + 1] );
+
       for( size_t i = 1; i < clipped_borders.size(); ++i )
       {
-        make_lane( clipped_borders[i - 1], clipped_borders[i], road, map, id_to_border );
+        make_lane( clipped_borders[i - 1], clipped_borders[i], road, map, id_to_border, r2s_ref_line.id, seg_idx );
       }
     }
     map.roads[r2s_ref_line.id] = road;
@@ -115,11 +150,22 @@ MapLoader::create_from_r2s( Map& map, const std::vector<r2s::BorderDataR2SR>& st
 
 void
 MapLoader::make_lane( const BorderWithOffset& left_border, const BorderWithOffset& right_border, Road& road, Map& map,
-                      const std::unordered_map<int, std::shared_ptr<r2s::BorderDataR2SL>>& id_to_border )
+                      const std::unordered_map<int, std::shared_ptr<r2s::BorderDataR2SL>>& id_to_border, int refline_id, size_t segment_idx )
 {
+ int left_boundary_id  = left_border.clipped_border.points.front().parent_id;
+  int right_boundary_id = right_border.clipped_border.points.front().parent_id;
+
+  size_t deterministic_lane_id =
+      make_deterministic_lane_id_r2s( refline_id, left_boundary_id, right_boundary_id, segment_idx );
+
   bool left_of_reference = left_border.lateral_offset < 0.0;
-  auto lane_ptr          = std::make_shared<Lane>( left_border.clipped_border, right_border.clipped_border, generate_lane_id(), road.id,
-                                                   left_of_reference );
+
+  auto lane_ptr = std::make_shared<Lane>(
+      left_border.clipped_border,
+      right_border.clipped_border,
+      deterministic_lane_id,
+      road.id,
+      left_of_reference );
 
   int boundary_id = left_of_reference ? left_border.clipped_border.points.front().parent_id
                                       : right_border.clipped_border.points.front().parent_id;
